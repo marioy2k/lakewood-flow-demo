@@ -1,0 +1,35 @@
+name: Docker verification
+on:
+  push:
+    branches: [docker-compose, docker-preview]
+  pull_request:
+    paths: ['Dockerfile', 'compose.yaml', 'compose.yml', 'Caddyfile', '.dockerignore']
+permissions:
+  contents: read
+jobs:
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      DJANGO_SECRET_KEY: CI-only-test-value
+      ODOO_URL: http://127.0.0.1:8069
+      ODOO_DATABASE: ci-test
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Validate Compose and build images
+        run: |
+          if [ -f .env.example ]; then cp .env.example .env; fi
+          docker compose config --quiet
+          docker compose build
+      - name: Start container and check HTTP
+        run: |
+          docker compose up -d
+          for attempt in $(seq 1 45); do
+            if curl -fsSL --max-time 3 http://127.0.0.1:8080/ >/dev/null; then exit 0; fi
+            sleep 2
+          done
+          docker compose logs --tail=80
+          exit 1
+      - name: Clean up test containers
+        if: always()
+        run: docker compose down -v
