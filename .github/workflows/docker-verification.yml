@@ -21,3 +21,15 @@ jobs:
           if [ -f .env.example ]; then cp .env.example .env; fi
           docker compose config --quiet
           docker compose build
+      - name: Start container and check HTTP
+        run: |
+          docker compose up -d
+          for attempt in $(seq 1 45); do
+            if curl -fsSL --max-time 3 http://127.0.0.1:8080/ >/dev/null; then exit 0; fi
+            sleep 2
+          done
+          docker compose logs --tail=80
+          exit 1
+      - name: Clean up test containers
+        if: always()
+        run: docker compose down -v
